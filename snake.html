@@ -4,6 +4,11 @@
     <title>Snake Game</title>
 
     <style>
+        /* Snake speed: bigger value = slower snake */
+        :root {
+            --snake-speed: 300ms;
+        }
+
         * {
             margin: 0;
             padding: 0;
@@ -118,6 +123,10 @@
     const ctx = canvas.getContext("2d");
 
     const box = 15;
+    const snakeSpeed = parseInt(
+        getComputedStyle(document.documentElement)
+            .getPropertyValue("--snake-speed")
+    ) || 300;
 
     let snake;
     let food;
@@ -151,7 +160,7 @@
 
         drawGame();
 
-        game = setInterval(drawGame, 200);
+        game = setInterval(drawGame, snakeSpeed);
     }
 
     function createFood() {
@@ -211,23 +220,17 @@
         ctx.fillStyle = "red";
         ctx.fillRect(food.x, food.y, box, box);
 
-        // Draw snake
-        for (let i = 0; i < snake.length; i++) {
+        // Draw snake body from tail to head
+        for (let i = snake.length - 1; i >= 1; i--) {
 
-            ctx.fillStyle = i === 0 ? "#2ecc71" : "#27ae60";
-
-            ctx.fillRect(
-                snake[i].x,
-                snake[i].y,
-                box,
-                box
-            );
-
-            if (i === 0) {
-                drawMouth(snake[i].x, snake[i].y);
-                drawEyes(snake[i].x, snake[i].y);
-            }
+            ctx.fillStyle = "#27ae60";
+            ctx.beginPath();
+            ctx.roundRect(snake[i].x, snake[i].y, box, box, 4);
+            ctx.fill();
         }
+
+        // Draw the head with the face on top
+        drawHead(snake[0].x, snake[0].y);
 
         // Calculate new head position
         let headX = snake[0].x;
@@ -280,79 +283,88 @@
         snake.unshift(newHead);
     }
 
-    // Draw the two eyes on the head
-    function drawEyes(x, y) {
+    // Point on the head in canvas coordinates.
+    // along: 0 = back of head, box = front of head
+    // side: 0 = left edge, box = right edge
+    function headPoint(x, y, along, side) {
 
-        const eye = 4;
-        const pupil = 2;
-        const near = 2;
-        const far = 9;
-
-        let eyes;
-
-        if (direction === "RIGHT") {
-            eyes = [[x + far, y + near], [x + far, y + far]];
-        }
-
-        else if (direction === "LEFT") {
-            eyes = [[x + near, y + near], [x + near, y + far]];
-        }
-
-        else if (direction === "UP") {
-            eyes = [[x + near, y + near], [x + far, y + near]];
-        }
-
-        else {
-            eyes = [[x + near, y + far], [x + far, y + far]];
-        }
-
-        for (let i = 0; i < eyes.length; i++) {
-
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(eyes[i][0], eyes[i][1], eye, eye);
-
-            ctx.fillStyle = "#111111";
-
-            if (direction === "RIGHT") {
-                ctx.fillRect(eyes[i][0] + 2, eyes[i][1] + 1, pupil, pupil);
-            }
-
-            else if (direction === "LEFT") {
-                ctx.fillRect(eyes[i][0], eyes[i][1] + 1, pupil, pupil);
-            }
-
-            else if (direction === "UP") {
-                ctx.fillRect(eyes[i][0] + 1, eyes[i][1], pupil, pupil);
-            }
-
-            else {
-                ctx.fillRect(eyes[i][0] + 1, eyes[i][1] + 2, pupil, pupil);
-            }
-        }
+        if (direction === "RIGHT") return [x + along, y + side];
+        if (direction === "LEFT") return [x + box - along, y + side];
+        if (direction === "DOWN") return [x + side, y + along];
+        return [x + side, y + box - along];
     }
 
-    // Draw the mouth on the front of the head
-    function drawMouth(x, y) {
+    // Draw the whole snake face on the head
+    function drawHead(x, y) {
 
-        const size = 4;
-        const gap = 3;
+        // Forked tongue that flicks in and out
+        const flick = Math.sin(Date.now() / 180) > 0 ? 7 : 3;
+        const [t1x, t1y] = headPoint(x, y, box - 2, box / 2);
+        const [t2x, t2y] = headPoint(x, y, box + flick, box / 2);
+        const [f1x, f1y] = headPoint(x, y, box + flick + 2, box / 2 - 2.5);
+        const [f2x, f2y] = headPoint(x, y, box + flick + 2, box / 2 + 2.5);
 
+        ctx.strokeStyle = "#e74c3c";
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(t1x, t1y);
+        ctx.lineTo(t2x, t2y);
+        ctx.moveTo(t2x, t2y);
+        ctx.lineTo(f1x, f1y);
+        ctx.moveTo(t2x, t2y);
+        ctx.lineTo(f2x, f2y);
+        ctx.stroke();
+
+        // Round head, a little bigger than the body
+        ctx.fillStyle = "#2ecc71";
+        ctx.beginPath();
+        ctx.roundRect(x - 1, y - 1, box + 2, box + 2, 6);
+        ctx.fill();
+
+        // Mouth line near the front
+        const [m1x, m1y] = headPoint(x, y, box - 3.5, 4);
+        const [mcx, mcy] = headPoint(x, y, box - 1, box / 2);
+        const [m2x, m2y] = headPoint(x, y, box - 3.5, 11);
+
+        ctx.strokeStyle = "#145a32";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(m1x, m1y);
+        ctx.quadraticCurveTo(mcx, mcy, m2x, m2y);
+        ctx.stroke();
+
+        // Two small nostrils
         ctx.fillStyle = "#145a32";
-
-        if (direction === "RIGHT") {
-            ctx.fillRect(x + box - gap, y + (box - size) / 2, gap, size);
+        for (const side of [6.2, 8.8]) {
+            const [nx, ny] = headPoint(x, y, box - 1.6, side);
+            ctx.beginPath();
+            ctx.arc(nx, ny, 0.7, 0, Math.PI * 2);
+            ctx.fill();
         }
 
-        else if (direction === "LEFT") {
-            ctx.fillRect(x, y + (box - size) / 2, gap, size);
-        }
+        // Two round eyes with pupils that look forward
+        for (const side of [2.6, box - 2.6]) {
 
-        else if (direction === "UP") {
-            ctx.fillRect(x + (box - size) / 2, y, size, gap);
-        }
+            const [ex, ey] = headPoint(x, y, box - 5, side);
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ex, ey, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#145a32";
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
 
-        else if (direction === "DOWN") {
-            ctx.fillRect(x + (box - size) / 2, y + box - gap, size, gap);
+            const [px, py] = headPoint(x, y, box - 3.6, side);
+            ctx.fillStyle = "#111111";
+            ctx.beginPath();
+            ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(px - 0.5, py - 0.5, 0.45, 0, Math.PI * 2);
+            ctx.fill();
         }
     }
 
